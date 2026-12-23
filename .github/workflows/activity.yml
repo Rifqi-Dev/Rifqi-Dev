@@ -26,7 +26,7 @@ jobs:
 
       - name: Commit if changed
         run: |
-          git add assets/v3/activity.svg assets/v3/activity-light.svg assets/v3/activity-narrow.svg assets/v3/activity-narrow-light.svg assets/v3/month-*.svg README.md
+          git add assets/v3/activity.svg assets/v3/activity-light.svg assets/v3/activity-narrow.svg assets/v3/activity-narrow-light.svg assets/v3/stars.svg assets/v3/stars-light.svg assets/v3/stars-narrow.svg assets/v3/stars-narrow-light.svg assets/v3/month-*.svg README.md
           if git diff --cached --quiet; then
             echo "No change"
             exit 0

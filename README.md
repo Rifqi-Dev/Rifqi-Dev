@@ -10,9 +10,11 @@ Passionate about building intelligent systems and elegant web experiences. Speci
 
 <h3><picture><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="./assets/v3/h-activity-narrow-light.svg"><source media="(max-width: 600px)" srcset="./assets/v3/h-activity-narrow.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/v3/h-activity-light.svg"><img src="./assets/v3/h-activity.svg" alt="GitHub activity"></picture></h3>
 
-<p><picture><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="./assets/v3/activity-narrow-light.svg"><source media="(max-width: 600px)" srcset="./assets/v3/activity-narrow.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/v3/activity-light.svg"><img src="./assets/v3/activity.svg" alt="GitHub contribution calendar for the last year, with total contributions, active days and longest streak"></picture></p>
-
 <!-- activity:start -->
+
+<p><picture><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="./assets/v3/stars-narrow-light.svg"><source media="(max-width: 600px)" srcset="./assets/v3/stars-narrow.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/v3/stars-light.svg"><img src="./assets/v3/stars.svg" alt="Star map of the last year: 964 contributions, 123 active days, longest streak 8 days. Each star is an active day, bigger means busier. Busiest day: 17 November 2026, 31 contributions."></picture></p>
+
+<p><picture><source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="./assets/v3/activity-narrow-light.svg"><source media="(max-width: 600px)" srcset="./assets/v3/activity-narrow.svg"><source media="(prefers-color-scheme: light)" srcset="./assets/v3/activity-light.svg"><img src="./assets/v3/activity.svg" alt="GitHub contribution calendar for the last year"></picture></p>
 
 Contributions by month. Select a bar to open that month on GitHub.
 

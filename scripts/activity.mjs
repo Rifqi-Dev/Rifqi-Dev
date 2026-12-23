@@ -1,64 +1,23 @@
-// Builds the "GitHub activity" section: the four calendar SVGs and the month bars in assets/v3
+// Builds the "GitHub activity" section: the star map, the calendar and the month bars in assets/v3
 // (desktop and narrow screen, dark and light), and the block between the two markers in README.md.
-// No dependencies (Node 20+). Text is drawn from the outlines in glyphs.mjs, because an SVG shown
-// inside <img> cannot load fonts.
+// No dependencies (Node 20+). Text is drawn from the outlines in glyphs.mjs (through svg.mjs),
+// because an SVG shown inside <img> cannot load fonts.
 //   GITHUB_TOKEN=... node scripts/activity.mjs      fetch through the GraphQL API
 //   node scripts/activity.mjs --input days.json     render from [{date, count, level}]
 // Nothing is written unless the data is valid and README.md has both markers.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { FACES } from './glyphs.mjs';
+import { escapeXml, measure, number, plural, svg } from './svg.mjs';
+import { renderStars } from './stars.mjs';
 
 // Starlight + gold. `accent` is the lead number and best month, `soft` the other month bars,
-// `ramp` is calendar level 0 to 4.
+// `ramp` is calendar level 0 to 4, `sky` the stars of levels 1 to 4.
 export const THEMES = {
-  '': { fg: '#F0F3F6', muted: '#8B949E', accent: '#8FB8FF', soft: '#3A6DC4', line: '#30363D', ramp: ['#181E28', '#23457E', '#3A6DC4', '#8FB8FF', '#FFD97A'] },
-  '-light': { fg: '#1F2328', muted: '#59636E', accent: '#2D4F91', soft: '#82AAF0', line: '#D1D9E0', ramp: ['#EBEDF0', '#B9D2FF', '#82AAF0', '#3D68C4', '#B47D00'] },
+  '': { fg: '#F0F3F6', muted: '#8B949E', accent: '#8FB8FF', soft: '#3A6DC4', line: '#30363D', ramp: ['#181E28', '#23457E', '#3A6DC4', '#8FB8FF', '#FFD97A'], sky: ['#3A6DC4', '#8FB8FF', '#EEF5FF', '#FFD97A'] },
+  '-light': { fg: '#1F2328', muted: '#59636E', accent: '#2D4F91', soft: '#82AAF0', line: '#D1D9E0', ramp: ['#EBEDF0', '#B9D2FF', '#82AAF0', '#3D68C4', '#B47D00'], sky: ['#82AAF0', '#3D68C4', '#23457E', '#B47D00'] },
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-const escapeXml = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
-
-const known = (face, char) => (FACES[face].glyphs[char] ? char : '?');
-
-// Width of one line of text, in pixels.
-function measure(content, { size, face = 'r' }) {
-  let advance = 0;
-  let previous = '';
-  for (const raw of content) {
-    const char = known(face, raw);
-    advance += (FACES[face].kern[previous + char] ?? 0) + FACES[face].glyphs[char][0];
-    previous = char;
-  }
-  return (advance * size) / FACES[face].upm;
-}
-
-// Returns the SVG for one line of text and records which glyphs it needs in `used`.
-function text(used, x, y, content, { size, face = 'r', fill }) {
-  let advance = 0;
-  let previous = '';
-  const uses = [...content].map((raw) => {
-    const char = known(face, raw);
-    advance += FACES[face].kern[previous + char] ?? 0;
-    previous = char;
-    const [width, d] = FACES[face].glyphs[char];
-    const id = `${face}${char.codePointAt(0)}`;
-    if (d) used.set(id, d);
-    const use = d ? `<use href="#${id}" x="${advance}"/>` : '';
-    advance += width;
-    return use;
-  }).join('');
-  const scale = +(size / FACES[face].upm).toFixed(5);
-  return `<g transform="translate(${+x.toFixed(2)} ${y}) scale(${scale} -${scale})" fill="${fill}">${uses}</g>`;
-}
-
-function svg(width, height, label, draw, style = '') {
-  const used = new Map();
-  const body = draw((...args) => text(used, ...args));
-  const defs = [...used].map(([id, d]) => `<path id="${id}" d="${d}"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(label)}"><title>${escapeXml(label)}</title>${style}<defs>${defs}</defs>${body}</svg>\n`;
-}
 
 export function summarize(days) {
   let total = 0;
@@ -123,37 +82,27 @@ function grid(t, theme, { weeks, labels, from, to, columns, y, width, size, gapR
   return out.join('');
 }
 
-const number = (n) => n.toLocaleString('en-US');
-const plural = (n, word) => `${number(n)} ${word}${n === 1 ? '' : 's'}`;
-
 export function render(days) {
   const { total, activeDays, longestStreak } = summarize(days);
   const weeks = toWeeks(days);
   const label = `${plural(total, 'contribution')} in the last year, ${plural(activeDays, 'active day')}, longest streak ${plural(longestStreak, 'day')}`;
-  const stats = [
-    [number(total), `${total === 1 ? 'contribution' : 'contributions'} in the last year`],
-    [number(activeDays), `active ${activeDays === 1 ? 'day' : 'days'}`],
-    [plural(longestStreak, 'day'), 'longest streak'],
-  ];
   const files = {};
 
+  // The totals are shown once, by the star map above, so the calendar carries none.
   for (const [suffix, theme] of Object.entries(THEMES)) {
-    const big = (i, size) => ({ size, face: 'n', fill: i ? theme.fg : theme.accent });
-    const caption = (size) => ({ size, fill: theme.muted });
-
-    files[`activity${suffix}.svg`] = svg(846, 240, label, (t) =>
-      stats.map(([value, name], i) => t(i * 215.5, 36, value, big(i, 40)) + t(i * 215.5, 60, name, caption(14))).join('')
-      + grid(t, theme, { weeks, labels: monthLabels(weeks, 3), from: 0, to: weeks.length, columns: weeks.length, y: 92, width: 846, size: 12, gapRatio: 0.25 }), ANIMATION);
+    files[`activity${suffix}.svg`] = svg(846, 148, label, (t) =>
+      grid(t, theme, { weeks, labels: monthLabels(weeks, 3), from: 0, to: weeks.length, columns: weeks.length, y: 0, width: 846, size: 12, gapRatio: 0.25 }), ANIMATION);
 
     // Narrow screens: the same year in two halves, so cells and month names stay readable.
     const half = Math.ceil(weeks.length / 2);
     const part = { weeks, labels: monthLabels(weeks, 3), columns: half, width: 320, size: 14, gapRatio: 0.22 };
-    files[`activity-narrow${suffix}.svg`] = svg(320, 376, label, (t) =>
-      t(0, 36, stats[0][0], big(0, 40)) + t(0, 58, stats[0][1], caption(15))
-      + t(0, 102, stats[1][0], big(1, 30)) + t(0, 123, stats[1][1], caption(15))
-      + t(168, 102, stats[2][0], big(2, 30)) + t(168, 123, stats[2][1], caption(15))
-      + grid(t, theme, { ...part, from: 0, to: half, y: 146 })
-      + grid(t, theme, { ...part, from: half, to: weeks.length, y: 262 }), ANIMATION);
+    files[`activity-narrow${suffix}.svg`] = svg(320, 230, label, (t) =>
+      grid(t, theme, { ...part, from: 0, to: half, y: 0 })
+      + grid(t, theme, { ...part, from: half, to: weeks.length, y: 116 }), ANIMATION);
+
+    const stars = renderStars(days, summarize(days), theme, label);
+    files[`stars${suffix}.svg`] = stars.wide;
+    files[`stars-narrow${suffix}.svg`] = stars.narrow;
   }
   return files;
 }
@@ -240,7 +189,7 @@ function picture(stem, width, alt) {
     + `<source media="(max-width: 600px) and (prefers-color-scheme: light)" srcset="${path}-narrow-light.svg">`
     + `<source media="(max-width: 600px)" srcset="${path}-narrow.svg">`
     + `<source media="(prefers-color-scheme: light)" srcset="${path}-light.svg">`
-    + `<img src="${path}.svg" width="${width}" alt="${escapeXml(alt)}">`
+    + `<img src="${path}.svg"${width && ` width="${width}"`} alt="${escapeXml(alt)}">`
     + '</picture>';
 }
 
@@ -252,10 +201,16 @@ export function updateReadme(readme, days, login) {
     throw new Error(`README.md needs exactly one "${START}" followed by one "${END}"; nothing was changed`);
   }
   const months = toMonths(days);
+  const { total, activeDays, longestStreak } = summarize(days);
+  const best = days.reduce((a, b) => (b.count >= a.count ? b : a));
+  const starAlt = `Star map of the last year: ${plural(total, 'contribution')}, ${plural(activeDays, 'active day')}, longest streak ${plural(longestStreak, 'day')}. Each star is an active day, bigger means busier.`
+    + (best.count ? ` Busiest day: ${longDate(best.date)}, ${plural(best.count, 'contribution')}.` : '');
   // No whitespace between the links, so the 12 bars stay on one row.
   const bars = months.map((m, i) =>
     `<a href="https://github.com/${login}?tab=overview&amp;from=${m.first}&amp;to=${m.end}">${picture(`month-${String(i + 1).padStart(2, '0')}`, '8.33%', monthAlt(m))}</a>`).join('');
-  const block = ['', 'Contributions by month. Select a bar to open that month on GitHub.', '', `<p>${bars}</p>`, '',
+  const block = ['', `<p>${picture('stars', '', starAlt)}</p>`, '',
+    `<p>${picture('activity', '', 'GitHub contribution calendar for the last year')}</p>`, '',
+    'Contributions by month. Select a bar to open that month on GitHub.', '', `<p>${bars}</p>`, '',
     '<details>', '<summary>More stats</summary>', '', stats(days, months), '', '</details>', ''].join('\n');
   const eol = readme.includes('\r\n') ? '\r\n' : '\n';
   return readme.slice(0, start + START.length) + eol + block.replaceAll('\n', eol) + eol + readme.slice(end);
